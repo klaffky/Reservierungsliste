@@ -179,6 +179,11 @@ dialog::backdrop{background:rgba(5,10,9,.7)}
     <button class="btn wide" id="finishDay" type="button">Tag abschließen und archivieren</button>
   </div>
 
+  <details class="sect" id="plannedSect">
+    <summary>Vorgeplant <span class="count" id="plannedCount"></span></summary>
+    <div class="sect-body" id="plannedList"></div>
+  </details>
+
   <details class="sect" id="archiveSect">
     <summary>Tagesarchiv <span class="count" id="archiveCount"></span></summary>
     <div class="sect-body" id="archiveList"></div>
@@ -206,7 +211,7 @@ dialog::backdrop{background:rgba(5,10,9,.7)}
         <button class="btn" id="importBtn" type="button">Sicherung laden</button>
       </div>
       <input id="importFile" type="file" accept="application/json,.json" class="hidden">
-      <p class="hint" style="margin-top:16px">Die Sicherung ist eine kleine Datei mit Liste und komplettem Archiv. Speicher sie in „Dateien“, iCloud oder schick sie dir selbst – beim Laden werden fehlende Tage ergänzt, nichts wird überschrieben.</p>
+      <p class="hint" style="margin-top:16px">Die Sicherung ist eine kleine Datei mit Liste, Vorplanung und komplettem Archiv. Speicher sie in „Dateien“, iCloud oder schick sie dir selbst – beim Laden werden fehlende Tage ergänzt, nichts wird überschrieben.</p>
       <p class="hint">Tipp: Über „Teilen → Zum Home-Bildschirm“ wird die Seite zur App. Dann löscht Safari die Daten nicht nach ein paar Tagen ohne Besuch.</p>
     </div>
   </details>
@@ -249,6 +254,8 @@ dialog::backdrop{background:rgba(5,10,9,.7)}
   <div class="sheet">
     <h2>Liste aus Foto</h2>
     <p class="hint">Fotografier das Reservierungsbuch. Die KI liest Uhrzeit, Personen und Tisch – keine Namen. Prüf die Vorschläge, bevor du sie übernimmst.</p>
+    <div class="field"><label for="photoDate">Für welchen Tag?</label><input id="photoDate" type="date"></div>
+    <p class="hint" id="photoDateHint"></p>
     <div class="btns">
       <label class="btn primary" for="camera">Kamera</label>
       <label class="btn" for="upload">Aus Galerie</label>
@@ -295,12 +302,15 @@ dialog::backdrop{background:rgba(5,10,9,.7)}
 const KEY="service-abhakliste-empty-v2";
 const ARCHIVE_KEY="service-abhakliste-archive-v2";
 const BACKUP_KEY="service-abhakliste-lastbackup";
+const PLANNED_KEY="service-abhakliste-planned-v1";
 const AI_OCR_ENDPOINT="https://reservierung-ocr.klaffke88.workers.dev";
 const $=id=>document.getElementById(id);
 
 function readLS(k,fallback){try{const v=JSON.parse(localStorage.getItem(k));return v??fallback}catch(e){return fallback}}
 let bookings=readLS(KEY,[]);if(!Array.isArray(bookings))bookings=[];
 let archive=readLS(ARCHIVE_KEY,[]);if(!Array.isArray(archive))archive=[];
+/* Vorgeplante Tage: [{isoDate:"2026-11-14", items:[{id,time,people,table,...}]}] */
+let planned=readLS(PLANNED_KEY,[]);if(!Array.isArray(planned))planned=[];
 
 const idb={
   db:null,
@@ -316,20 +326,28 @@ const idb={
 let saveOk=true,idbReady=false;
 function save(){
   saveOk=true;
-  try{localStorage.setItem(KEY,JSON.stringify(bookings));localStorage.setItem(ARCHIVE_KEY,JSON.stringify(archive))}catch(e){saveOk=false}
-  if(idbReady){idb.set(KEY,bookings);idb.set(ARCHIVE_KEY,archive)}
+  try{localStorage.setItem(KEY,JSON.stringify(bookings));localStorage.setItem(ARCHIVE_KEY,JSON.stringify(archive));localStorage.setItem(PLANNED_KEY,JSON.stringify(planned))}catch(e){saveOk=false}
+  if(idbReady){idb.set(KEY,bookings);idb.set(ARCHIVE_KEY,archive);idb.set(PLANNED_KEY,planned)}
   updateChip();
   scheduleSync();
 }
 
 /* Beim Start: Falls localStorage leer ist, aus IndexedDB zurückholen */
 async function restoreFromIdb(){
-  const [b,a]=await Promise.all([idb.get(KEY),idb.get(ARCHIVE_KEY)]);
+  const [b,a,pl]=await Promise.all([idb.get(KEY),idb.get(ARCHIVE_KEY),idb.get(PLANNED_KEY)]);
   idbReady=true;let restored=false;
   if(!bookings.length&&Array.isArray(b)&&b.length){bookings=b;restored=true}
   if(Array.isArray(a)&&a.length){const added=mergeArchive(a);if(added)restored=true}
-  if(restored){save();render();renderArchive();toast("Daten aus dem Zweitspeicher wiederhergestellt")}
-  else{idb.set(KEY,bookings);idb.set(ARCHIVE_KEY,archive)}
+  if(Array.isArray(pl)&&pl.length){const addedP=mergePlanned(pl);if(addedP)restored=true}
+  if(restored){save();render();renderArchive();renderPlanned();toast("Daten aus dem Zweitspeicher wiederhergestellt")}
+  else{idb.set(KEY,bookings);idb.set(ARCHIVE_KEY,archive);idb.set(PLANNED_KEY,planned)}
+}
+function mergePlanned(days){
+  let added=0;
+  days.forEach(d=>{if(!d||!d.isoDate||!Array.isArray(d.items))return;
+    if(!planned.some(x=>x.isoDate===d.isoDate)){planned.push({isoDate:d.isoDate,items:d.items});added++}});
+  planned.sort((a,b)=>a.isoDate.localeCompare(b.isoDate));
+  return added;
 }
 function mergeArchive(days){
   let added=0;
@@ -398,7 +416,7 @@ function render(){
   if(!markerDone)marker();
 }
 setInterval(render,60000);
-document.addEventListener("visibilitychange",()=>{if(!document.hidden)render()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden){render();activatePlanned()}});
 
 /* ---------- Dialoge allgemein ---------- */
 document.querySelectorAll("dialog").forEach(dl=>{
@@ -449,7 +467,22 @@ $("share").onclick=async()=>{
 /* ---------- Foto-Import (KI) ---------- */
 let reviewRows=[];
 function setStatus(t,err=false){$("status").textContent=t;$("status").classList.toggle("error",err)}
-$("openPhoto").onclick=()=>{if(!reviewRows.length){$("preview").classList.add("hidden");$("review").classList.add("hidden");setStatus("")}$("photoDlg").showModal()};
+function updatePhotoDate(){
+  const today=localISO(new Date()),iso=$("photoDate").value||today,fut=iso>today;
+  $("applyAppend").textContent=fut?"Zum Tag hinzufügen":"Zur Liste hinzufügen";
+  $("applyReplace").textContent=fut?"Tag ersetzen":"Liste ersetzen";
+  $("photoDateHint").textContent=fut
+    ?"Die Einträge werden für den "+fmtLong(iso)+" vorgeplant. Die heutige Liste bleibt unverändert."
+    :"Heute: Die Einträge gehen in die aktuelle Liste.";
+}
+$("photoDate").onchange=updatePhotoDate;
+$("openPhoto").onclick=()=>{
+  const today=localISO(new Date());
+  $("photoDate").min=today;
+  if(!reviewRows.length){$("preview").classList.add("hidden");$("review").classList.add("hidden");setStatus("");$("photoDate").value=today}
+  else if(!$("photoDate").value||$("photoDate").value<today)$("photoDate").value=today;
+  updatePhotoDate();$("photoDlg").showModal();
+};
 function showReview(rows){
   reviewRows=rows.map(x=>({...x,table:String(x.table||"")}));
   const root=$("entries");root.innerHTML="";
@@ -469,6 +502,18 @@ $("addRow").onclick=()=>{reviewRows.push({time:"18:00",people:2,table:""});showR
 function applyRows(replace){
   const rows=reviewRows.filter(x=>/^\d\d:\d\d$/.test(x.time)&&Number.isInteger(+x.people)&&+x.people>0&&+x.people<=100);
   if(!rows.length){setStatus("Keine gültigen Zeilen. Ergänze Uhrzeit und Personen.",true);return}
+  const today=localISO(new Date()),iso=$("photoDate").value||today;
+  if(iso>today){
+    const fresh=rows.map((x,i)=>({id:"plan"+Date.now()+i,group:"Vorgeplant",time:x.time,people:+x.people,table:String(x.table||"").trim(),note:"",done:false}));
+    let day=planned.find(p=>p.isoDate===iso);
+    if(replace&&day&&day.items.length&&!confirm("Die Vorplanung für den "+fmtLong(iso)+" ("+day.items.length+" Einträge) durch "+fresh.length+" neue ersetzen?"))return;
+    if(!day){day={isoDate:iso,items:[]};planned.push(day)}
+    day.items=replace?fresh:day.items.concat(fresh);
+    planned.sort((a,b)=>a.isoDate.localeCompare(b.isoDate));
+    save();renderPlanned();reviewRows=[];$("photoDlg").close();
+    toast(plural(fresh.length,"Eintrag","Einträge")+" für den "+fmtLong(iso)+" vorgeplant");
+    return;
+  }
   if(replace&&bookings.length&&!confirm("Die aktuelle Liste ("+bookings.length+" Einträge) durch "+rows.length+" neue ersetzen?"))return;
   const fresh=rows.map((x,i)=>({id:"photo"+Date.now()+i,group:"Neue Liste",time:x.time,people:+x.people,table:String(x.table||"").trim(),note:"",done:false}));
   bookings=replace?fresh:bookings.concat(fresh);
@@ -518,7 +563,59 @@ $("dayForm").onsubmit=e=>{
   bookings=[];save();render();renderArchive();
   if($("dayBackup").checked)exportBackup();
   else toast("Tag archiviert");
+  activatePlanned(true);
 };
+
+/* ---------- Vorgeplant ---------- */
+function dayLabel(iso){
+  const t=new Date();const today=localISO(t);t.setDate(t.getDate()+1);const tomorrow=localISO(t);
+  return (iso===today?"Heute · ":iso===tomorrow?"Morgen · ":"")+fmtLong(iso);
+}
+function loadPlanned(day){
+  const go=()=>{
+    const old=bookings;
+    bookings=day.items.map(x=>({...x,done:false}));
+    planned.splice(planned.indexOf(day),1);
+    save();render();renderPlanned();
+    toast("Liste für den "+fmtLong(day.isoDate)+" geladen","Rückgängig",()=>{
+      bookings=old;planned.push(day);planned.sort((a,b)=>a.isoDate.localeCompare(b.isoDate));save();render();renderPlanned()});
+  };
+  if(bookings.length&&!confirm("Die aktuelle Liste ("+bookings.length+" Einträge) wird ersetzt. Wenn du sie noch archivieren willst, erst „Tag abschließen“. Trotzdem laden?"))return;
+  go();
+}
+/* Lädt die Vorplanung für heute, sobald die Liste leer ist */
+function activatePlanned(silentIfNone){
+  const today=localISO(new Date());
+  const day=planned.find(p=>p.isoDate===today);
+  if(day&&!bookings.length){
+    planned.splice(planned.indexOf(day),1);
+    bookings=day.items.map(x=>({...x,done:false}));
+    save();render();renderPlanned();
+    toast("Vorgeplante Liste für heute geladen ("+plural(bookings.length,"Eintrag","Einträge")+")");
+  }else renderPlanned();
+}
+function renderPlanned(){
+  const root=$("plannedList");if(!root)return;root.innerHTML="";
+  $("plannedCount").textContent=planned.length?plural(planned.length,"Tag","Tage"):"";
+  if(!planned.length){root.append(el("p","hint","Noch nichts vorgeplant. Im Foto-Dialog einfach einen späteren Tag wählen, dann bleibt die heutige Liste, wie sie ist."));return}
+  const today=localISO(new Date());
+  if(planned.some(p=>p.isoDate===today)&&bookings.length)
+    root.append(el("p","hint","Für heute ist etwas vorgeplant. Es wird automatisch geladen, sobald die aktuelle Liste leer ist – oder hier per Knopf sofort."));
+  planned.forEach(day=>{
+    const det=el("details","day"),sum=el("summary");
+    sum.append(el("span","d",dayLabel(day.isoDate)),el("span","m",totalPeople(day.items)+" Gäste, "+plural(day.items.length,"Reservierung","Reservierungen")));
+    const body=el("div","day-body");
+    day.items.slice().sort((a,b)=>a.time.localeCompare(b.time)).forEach(x=>{
+      const r=el("div","day-row");r.append(el("span","dt",x.time),el("span",null,x.people+" Pers."+(x.table?", Tisch "+x.table:"")));body.append(r)});
+    const btns=el("div","btns");
+    const ld=el("button","btn primary","Als Liste laden");ld.type="button";ld.onclick=()=>loadPlanned(day);
+    const rm=el("button","btn danger","Löschen");rm.type="button";
+    rm.onclick=()=>{if(!confirm("Die Vorplanung für den "+fmtLong(day.isoDate)+" löschen?"))return;
+      const i=planned.indexOf(day);planned.splice(i,1);save();renderPlanned();
+      toast("Vorplanung gelöscht","Rückgängig",()=>{planned.splice(i,0,day);save();renderPlanned()})};
+    btns.append(ld,rm);body.append(btns);det.append(sum,body);root.append(det);
+  });
+}
 
 /* ---------- Archiv ---------- */
 function renderArchive(){
@@ -558,7 +655,7 @@ $("saveChip").onclick=()=>{
 };
 
 function exportBackup(){
-  const data={app:"service-abhakliste",version:1,exportedAt:new Date().toISOString(),bookings,archive};
+  const data={app:"service-abhakliste",version:1,exportedAt:new Date().toISOString(),bookings,archive,planned};
   const name="service-sicherung-"+localISO(new Date())+".json";
   const blob=new Blob([JSON.stringify(data,null,1)],{type:"application/json"});
   const done=()=>{try{localStorage.setItem(BACKUP_KEY,String(Date.now()))}catch(e){}updateChip();toast("Sicherung gespeichert")};
@@ -579,12 +676,13 @@ $("importFile").onchange=async e=>{
     const data=JSON.parse(await f.text());
     if(!data||data.app!=="service-abhakliste")throw Error("Das ist keine Sicherung dieser App.");
     const added=mergeArchive(Array.isArray(data.archive)?data.archive:[]);
-    let listMsg="";
+    const addedP=Array.isArray(data.planned)?mergePlanned(data.planned):0;
+    let listMsg=addedP?", "+plural(addedP,"vorgeplanter Tag","vorgeplante Tage"):"";
     if(Array.isArray(data.bookings)&&data.bookings.length){
-      if(!bookings.length){bookings=data.bookings;listMsg=", Liste übernommen"}
-      else if(confirm("Die Sicherung enthält auch eine Liste mit "+data.bookings.length+" Einträgen. Aktuelle Liste damit ersetzen?")){bookings=data.bookings;listMsg=", Liste ersetzt"}
+      if(!bookings.length){bookings=data.bookings;listMsg+=", Liste übernommen"}
+      else if(confirm("Die Sicherung enthält auch eine Liste mit "+data.bookings.length+" Einträgen. Aktuelle Liste damit ersetzen?")){bookings=data.bookings;listMsg+=", Liste ersetzt"}
     }
-    save();render();renderArchive();
+    save();render();renderArchive();renderPlanned();
     toast(plural(added,"Tag","Tage")+" ins Archiv ergänzt"+listMsg);
   }catch(err){toast("Laden fehlgeschlagen: "+err.message)}
 };
@@ -655,7 +753,7 @@ window.addEventListener("online",()=>{if(syncDirty)pushSync()});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&syncDirty)pushSync()});
 
 /* ---------- Start ---------- */
-save();render();renderArchive();renderSync();restoreFromIdb();
+save();render();renderArchive();renderPlanned();renderSync();restoreFromIdb().then(()=>activatePlanned());
 </script>
 </body>
 </html>
