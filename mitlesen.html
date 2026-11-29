@@ -70,6 +70,18 @@ h1{font:800 clamp(30px,9vw,42px)/1 var(--display);letter-spacing:-.02em;margin:0
 .empty{padding:30px 18px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:var(--r-lg)}
 .empty b{display:block;color:var(--text);font:600 18px var(--display);margin-bottom:4px}
 
+.plan{margin-top:26px}
+.plan h2{font:600 18px var(--display);margin:0 0 4px}
+.plan .hint{margin:0 0 10px;color:var(--muted);font-size:14px}
+.pday{border:1px solid var(--line);border-radius:var(--r-md);margin-bottom:8px}
+.pday>summary{list-style:none;padding:14px;cursor:pointer;display:flex;justify-content:space-between;gap:10px;align-items:baseline}
+.pday>summary::-webkit-details-marker{display:none}
+.pday .d{font-weight:650}
+.pday .m{font-size:13px;color:var(--muted)}
+.pbody{padding:0 14px 14px}
+.prow{display:flex;gap:12px;padding:6px 0;border-top:1px solid var(--line);font-size:15px;align-items:baseline;flex-wrap:wrap}
+.prow .pt{font:600 15px var(--display);font-variant-numeric:tabular-nums;width:50px}
+.prow .pn{flex-basis:100%;font-size:13px;color:var(--muted);padding-left:62px;overflow-wrap:anywhere}
 .login{margin-top:28px;display:grid;gap:12px}
 .login p{margin:0;color:var(--muted)}
 .login input{min-height:52px;padding:12px 14px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--surface);font-size:18px;letter-spacing:.1em}
@@ -101,6 +113,11 @@ h1{font:800 clamp(30px,9vw,42px)/1 var(--display);letter-spacing:-.02em;margin:0
     <div class="summary" id="summary"></div>
     <div class="bar"><i id="bar"></i></div>
     <div class="timeline" id="timeline"></div>
+    <section class="plan hidden" id="plan">
+      <h2>Vorgeplant</h2>
+      <p class="hint">Kommende Tage, die schon eingetragen sind.</p>
+      <div id="planList"></div>
+    </section>
     <div class="foot">
       <span id="stand">–</span>
       <button class="textbtn" id="logout" type="button">PIN vergessen</button>
@@ -138,7 +155,43 @@ function showView(){
   $("view").classList.remove("hidden");
 }
 
-function render(list){
+function isPlan(x){return x&&typeof x.group==="string"&&x.group.indexOf("PLAN:")===0;}
+
+function renderPlan(all){
+  var days={};
+  all.filter(function(x){return isPlan(x)&&/^\d\d:\d\d$/.test(x.time);}).forEach(function(x){
+    var k=x.group.slice(5);(days[k]=days[k]||[]).push(x);
+  });
+  var keys=Object.keys(days).sort();
+  var box=$("planList");box.innerHTML="";
+  $("plan").classList.toggle("hidden",!keys.length);
+  keys.forEach(function(k){
+    var rows=days[k].sort(function(a,b){return mins(a.time)-mins(b.time);});
+    var dt=new Date(k+"T12:00:00");
+    var det=document.createElement("details");det.className="pday";
+    var sum=document.createElement("summary");
+    var dd=document.createElement("span");dd.className="d";
+    dd.textContent=isNaN(dt)?k:dt.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"});
+    var persons=rows.reduce(function(a,x){return a+(+x.people||0);},0);
+    var mm=document.createElement("span");mm.className="m";
+    mm.textContent=rows.length+" Res. · "+persons+" Pers.";
+    sum.appendChild(dd);sum.appendChild(mm);det.appendChild(sum);
+    var body=document.createElement("div");body.className="pbody";
+    rows.forEach(function(x){
+      var r=document.createElement("div");r.className="prow";
+      var t=document.createElement("span");t.className="pt";t.textContent=x.time;
+      var p=document.createElement("span");p.textContent=x.people+" Pers."+(x.table?" · Tisch "+x.table:"");
+      r.appendChild(t);r.appendChild(p);
+      if(x.note){var n=document.createElement("span");n.className="pn";n.textContent=x.note;r.appendChild(n);}
+      body.appendChild(r);
+    });
+    det.appendChild(body);box.appendChild(det);
+  });
+}
+
+function render(all){
+  renderPlan(all);
+  var list=all.filter(function(x){return !isPlan(x);});
   var valid=list.filter(function(x){return x&&/^\d\d:\d\d$/.test(x.time);})
     .sort(function(a,b){return mins(a.time)-mins(b.time);});
   var done=valid.filter(function(x){return x.done;}).length;

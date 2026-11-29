@@ -699,12 +699,23 @@ function scheduleSync(){
   if(!syncPin())return;
   syncDirty=true;clearTimeout(syncTimer);syncTimer=setTimeout(pushSync,800);
 }
+/* Heutige Liste + vorgeplante Tage. Vorgeplantes wird als Einträge mit group "PLAN:<Datum>" und
+   done:true mitgeschickt, damit der Worker nichts anpassen muss und das Widget sie ignoriert. */
+function syncPayload(){
+  const heute=new Date();
+  const iso=heute.getFullYear()+"-"+pad(heute.getMonth()+1)+"-"+pad(heute.getDate());
+  const plan=[];
+  planned.filter(d=>d&&d.isoDate>=iso&&Array.isArray(d.items)).forEach(d=>{
+    d.items.forEach((x,i)=>plan.push({id:"plan-"+d.isoDate+"-"+(x.id||i),group:"PLAN:"+d.isoDate,time:x.time,people:x.people,table:x.table||"",note:x.note||"",done:true}));
+  });
+  return bookings.concat(plan).slice(0,500);
+}
 async function pushSync(){
   const pin=syncPin();
   if(!pin||!syncDirty||syncBusy)return;
   syncBusy=true;syncDirty=false;
   try{
-    const r=await fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"application/json","X-ADMIN-PIN":pin},body:JSON.stringify({bookings})});
+    const r=await fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"application/json","X-ADMIN-PIN":pin},body:JSON.stringify({bookings:syncPayload()})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok)throw Error(d.error||("HTTP "+r.status));
     syncState={ok:true,at:Date.now(),msg:""};
