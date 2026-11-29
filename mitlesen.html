@@ -1,0 +1,242 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#13201e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="Service mitlesen">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32.png">
+<title>Service mitlesen</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap" rel="stylesheet">
+<style>
+:root{
+  color-scheme:dark;
+  --bg:#13201e;
+  --surface:#1b2b28;
+  --surface-2:#243833;
+  --line:#2f4540;
+  --text:#eef1e8;
+  --muted:#9aaea6;
+  --brass:#e9b44c;
+  --brass-ink:#2a1d05;
+  --warn:#f2967a;
+  --display:"Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --body:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;
+  --r-lg:20px; --r-md:14px;
+}
+*{box-sizing:border-box}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.45 var(--body);min-height:100vh;
+  padding-bottom:calc(32px + env(safe-area-inset-bottom))}
+main{max-width:640px;margin:0 auto;padding:calc(16px + env(safe-area-inset-top)) 16px 24px}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--brass);outline-offset:2px}
+.hidden{display:none!important}
+
+.top{display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+.today{font:600 14px/1.2 var(--body);color:var(--muted);margin:0 0 2px}
+h1{font:800 clamp(30px,9vw,42px)/1 var(--display);letter-spacing:-.02em;margin:0}
+.chip{border:1px solid var(--line);background:none;border-radius:99px;padding:6px 11px;font-size:12px;color:var(--muted);white-space:nowrap}
+.chip.warn{border-color:var(--warn);color:var(--warn)}
+.summary{margin:14px 0 10px;font-size:17px}
+.summary strong{font-family:var(--display);font-weight:800;font-size:22px}
+.bar{height:6px;background:var(--surface-2);border-radius:99px;overflow:hidden}
+.bar>i{display:block;height:100%;width:0;background:var(--brass);transition:width .3s ease}
+
+.timeline{margin:22px 0 10px;display:grid;gap:6px}
+.row{display:flex;align-items:center;gap:14px;background:var(--surface);border-radius:var(--r-md);min-height:68px;padding:10px 14px}
+.t{font:800 28px/1 var(--display);font-variant-numeric:tabular-nums;letter-spacing:-.01em;width:84px;flex:none}
+.t.repeat{color:var(--muted);opacity:.45}
+.info{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
+.pp{font-weight:650;font-size:17px}
+.tb{font-size:13px;color:var(--muted);border:1px solid var(--line);border-radius:7px;padding:1px 7px}
+.note{flex-basis:100%;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
+.tick{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center}
+.tick::after{content:"";width:12px;height:7px;border:solid var(--brass-ink);border-width:0 0 3px 3px;transform:rotate(-45deg) translate(1px,-1px);opacity:0}
+.row.done{background:transparent;outline:1px solid var(--line);outline-offset:-1px}
+.row.done .t,.row.done .pp{color:var(--muted);text-decoration:line-through;text-decoration-thickness:2px}
+.row.done .tick{background:var(--brass);border-color:var(--brass)}
+.row.done .tick::after{opacity:1}
+.now{display:flex;align-items:center;gap:10px;color:var(--brass);font:600 13px var(--body);margin:4px 0}
+.now::before,.now::after{content:"";height:2px;background:var(--brass);border-radius:2px}
+.now::before{width:14px}.now::after{flex:1}
+.empty{padding:30px 18px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:var(--r-lg)}
+.empty b{display:block;color:var(--text);font:600 18px var(--display);margin-bottom:4px}
+
+.login{margin-top:28px;display:grid;gap:12px}
+.login p{margin:0;color:var(--muted)}
+.login input{min-height:52px;padding:12px 14px;border-radius:var(--r-md);border:1px solid var(--line);background:var(--surface);font-size:18px;letter-spacing:.1em}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;min-height:48px;padding:12px 16px;border-radius:var(--r-md);
+  border:1px solid var(--brass);background:var(--brass);color:var(--brass-ink);font-weight:650;font-size:15px}
+.err{color:var(--warn);font-size:14px;min-height:1.4em}
+.foot{margin-top:18px;display:flex;justify-content:space-between;gap:10px;align-items:center;color:var(--muted);font-size:13px}
+.textbtn{background:none;border:0;color:var(--muted);padding:10px 8px;font-size:14px;text-decoration:underline;text-underline-offset:3px}
+</style>
+</head>
+<body>
+<main>
+  <div class="top">
+    <div>
+      <p class="today" id="today"></p>
+      <h1>Service</h1>
+    </div>
+    <span class="chip" id="chip">nur lesen</span>
+  </div>
+
+  <section id="login" class="login hidden">
+    <p>Zum Mitlesen die Team-PIN eingeben.</p>
+    <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" aria-label="Team-PIN">
+    <div class="err" id="loginErr" role="alert"></div>
+    <button class="btn" id="loginBtn" type="button">Liste anzeigen</button>
+  </section>
+
+  <section id="view" class="hidden">
+    <div class="summary" id="summary"></div>
+    <div class="bar"><i id="bar"></i></div>
+    <div class="timeline" id="timeline"></div>
+    <div class="foot">
+      <span id="stand">–</span>
+      <button class="textbtn" id="logout" type="button">PIN vergessen</button>
+    </div>
+  </section>
+</main>
+
+<script>
+(function(){
+"use strict";
+var API="https://reservierung-ocr.klaffke88.workers.dev/api/bookings";
+var KEY="service-mitlesen-pin";
+var REFRESH_MS=30000;
+var pin="";
+var timer=null;
+
+function $(id){return document.getElementById(id);}
+function lsGet(){try{return localStorage.getItem(KEY)||"";}catch(e){return "";}}
+function lsSet(v){try{localStorage.setItem(KEY,v);}catch(e){}}
+function lsDel(){try{localStorage.removeItem(KEY);}catch(e){}}
+function p2(n){return String(n).padStart(2,"0");}
+function mins(hm){var a=String(hm).split(":");return (+a[0])*60+(+a[1]);}
+
+var d=new Date();
+$("today").textContent=d.toLocaleDateString("de-DE",{weekday:"long",day:"numeric",month:"long"});
+
+function showLogin(msg){
+  $("view").classList.add("hidden");
+  $("login").classList.remove("hidden");
+  $("loginErr").textContent=msg||"";
+  if(timer){clearInterval(timer);timer=null;}
+}
+function showView(){
+  $("login").classList.add("hidden");
+  $("view").classList.remove("hidden");
+}
+
+function render(list){
+  var valid=list.filter(function(x){return x&&/^\d\d:\d\d$/.test(x.time);})
+    .sort(function(a,b){return mins(a.time)-mins(b.time);});
+  var done=valid.filter(function(x){return x.done;}).length;
+  $("summary").innerHTML="";
+  var strong=document.createElement("strong");
+  strong.textContent=done+" von "+valid.length;
+  $("summary").appendChild(strong);
+  $("summary").appendChild(document.createTextNode(" erledigt"));
+  $("bar").style.width=(valid.length?Math.round(done/valid.length*100):0)+"%";
+
+  var tl=$("timeline");
+  tl.innerHTML="";
+  if(!valid.length){
+    var e=document.createElement("div");e.className="empty";
+    var b=document.createElement("b");b.textContent="Keine Reservierungen";
+    e.appendChild(b);
+    e.appendChild(document.createTextNode("Der Kollege hat gerade nichts eingetragen."));
+    tl.appendChild(e);
+    return;
+  }
+  var now=new Date();
+  var nowM=now.getHours()*60+now.getMinutes();
+  var nowPlaced=false;
+  var prev="";
+  valid.forEach(function(x){
+    if(!nowPlaced&&mins(x.time)>=nowM){
+      nowPlaced=true;
+      var n=document.createElement("div");n.className="now";n.textContent="jetzt "+p2(now.getHours())+":"+p2(now.getMinutes());
+      tl.appendChild(n);
+    }
+    var row=document.createElement("div");row.className="row"+(x.done?" done":"");
+    var t=document.createElement("div");t.className="t"+(x.time===prev?" repeat":"");t.textContent=x.time;
+    var info=document.createElement("div");info.className="info";
+    var pp=document.createElement("span");pp.className="pp";pp.textContent=x.people+" Pers.";
+    info.appendChild(pp);
+    if(x.table){
+      var tb=document.createElement("span");tb.className="tb";tb.textContent="Tisch "+x.table;
+      info.appendChild(tb);
+    }
+    if(x.note){
+      var nt=document.createElement("span");nt.className="note";nt.textContent=x.note;
+      info.appendChild(nt);
+    }
+    var tick=document.createElement("span");tick.className="tick";tick.setAttribute("aria-hidden","true");
+    row.appendChild(t);row.appendChild(info);row.appendChild(tick);
+    tl.appendChild(row);
+    prev=x.time;
+  });
+  if(!nowPlaced){
+    var n2=document.createElement("div");n2.className="now";n2.textContent="jetzt "+p2(now.getHours())+":"+p2(now.getMinutes());
+    tl.appendChild(n2);
+  }
+}
+
+function load(first){
+  var ctrl=typeof AbortController!=="undefined"?new AbortController():null;
+  var to=ctrl?setTimeout(function(){ctrl.abort();},15000):null;
+  return fetch(API,{headers:{"X-Team-PIN":pin},signal:ctrl?ctrl.signal:undefined})
+    .then(function(r){return r.json().catch(function(){return {};}).then(function(j){return {status:r.status,body:j};});})
+    .then(function(res){
+      if(to)clearTimeout(to);
+      if(res.status===401){lsDel();pin="";showLogin("PIN ist falsch.");return;}
+      if(!res.body||!Array.isArray(res.body.bookings)){
+        throw new Error((res.body&&res.body.error)||"Unerwartete Antwort");
+      }
+      showView();
+      render(res.body.bookings);
+      var n=new Date();
+      $("stand").textContent="Stand "+p2(n.getHours())+":"+p2(n.getMinutes())+" · lädt alle 30 s";
+      $("chip").textContent="nur lesen";$("chip").classList.remove("warn");
+      if(!timer)timer=setInterval(function(){load(false);},REFRESH_MS);
+    })
+    .catch(function(err){
+      if(to)clearTimeout(to);
+      if(first&&$("view").classList.contains("hidden")){
+        showLogin("Keine Verbindung ("+(err&&err.message?err.message:"Fehler")+"). Nochmal versuchen.");
+        return;
+      }
+      $("chip").textContent="offline";$("chip").classList.add("warn");
+    });
+}
+
+$("loginBtn").addEventListener("click",function(){
+  var v=$("pin").value.trim();
+  if(!v){$("loginErr").textContent="Bitte PIN eingeben.";return;}
+  pin=v;
+  $("loginErr").textContent="";
+  load(true).then(function(){
+    if(!$("view").classList.contains("hidden"))lsSet(pin);
+  });
+});
+$("pin").addEventListener("keydown",function(e){if(e.key==="Enter")$("loginBtn").click();});
+$("logout").addEventListener("click",function(){lsDel();pin="";$("pin").value="";showLogin("");});
+document.addEventListener("visibilitychange",function(){if(!document.hidden&&pin)load(false);});
+
+pin=lsGet();
+if(pin){load(true);}else{showLogin("");}
+})();
+</script>
+</body>
+</html>
