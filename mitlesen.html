@@ -164,7 +164,12 @@ function renderPlan(all){
   });
   var keys=Object.keys(days).sort();
   var box=$("planList");box.innerHTML="";
-  $("plan").classList.toggle("hidden",!keys.length);
+  $("plan").classList.remove("hidden");
+  if(!keys.length){
+    var h=document.createElement("p");h.className="hint";
+    h.textContent="Nichts Vorgeplantes übermittelt. (Kommt nach dem nächsten Sync aus der App, sofern dort Tage vorgeplant sind.)";
+    box.appendChild(h);
+  }
   keys.forEach(function(k){
     var rows=days[k].sort(function(a,b){return mins(a.time)-mins(b.time);});
     var dt=new Date(k+"T12:00:00");

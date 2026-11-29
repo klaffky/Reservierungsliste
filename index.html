@@ -715,10 +715,12 @@ async function pushSync(){
   if(!pin||!syncDirty||syncBusy)return;
   syncBusy=true;syncDirty=false;
   try{
-    const r=await fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"application/json","X-ADMIN-PIN":pin},body:JSON.stringify({bookings:syncPayload()})});
+    const payload=syncPayload();
+    const planN=payload.filter(x=>String(x.group||"").indexOf("PLAN:")===0).length;
+    const r=await fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"application/json","X-ADMIN-PIN":pin},body:JSON.stringify({bookings:payload})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok)throw Error(d.error||("HTTP "+r.status));
-    syncState={ok:true,at:Date.now(),msg:""};
+    syncState={ok:true,at:Date.now(),msg:"",heute:payload.length-planN,plan:planN};
   }catch(e){
     syncDirty=true;
     syncState={ok:false,at:syncState.at,msg:(e&&e.message)||"unbekannt"};
@@ -731,7 +733,7 @@ function renderSync(){
   const hm=t=>{const d=new Date(t);return pad(d.getHours())+":"+pad(d.getMinutes())};
   if(!syncPin())info.textContent="Aus. Trag die Admin-PIN ein, um die Liste fürs Widget bereitzustellen.";
   else if(syncState.ok===false)info.textContent="Fehler: "+syncState.msg+(syncState.at?" (zuletzt erfolgreich um "+hm(syncState.at)+")":"")+". Wird bei der nächsten Änderung oder beim Zurückkehren in die App erneut versucht.";
-  else if(syncState.ok===true)info.textContent="An. Zuletzt gesendet um "+hm(syncState.at)+".";
+  else if(syncState.ok===true)info.textContent="An. Zuletzt gesendet um "+hm(syncState.at)+" ("+syncState.heute+" heute, "+syncState.plan+" vorgeplant).";
   else info.textContent="An. Wartet auf die erste Übertragung …";
 }
 async function pingSync(pin){
