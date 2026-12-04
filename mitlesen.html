@@ -57,6 +57,13 @@ h1{font:800 clamp(30px,9vw,42px)/1 var(--display);letter-spacing:-.02em;margin:0
 .info{flex:1;min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:4px 10px}
 .pp{font-weight:650;font-size:17px}
 .tb{font-size:13px;color:var(--muted);border:1px solid var(--line);border-radius:7px;padding:1px 7px}
+.row.big{background:var(--surface-2);box-shadow:inset 5px 0 0 var(--brass)}
+.row.big .pp{color:var(--brass);font-weight:800}
+.row.big .t{color:var(--brass)}
+.row.big.done{background:transparent;box-shadow:inset 5px 0 0 var(--line)}
+.row.big.done .t,.row.big.done .pp{color:var(--muted)}
+.bigtag{font-size:12px;font-weight:800;letter-spacing:.02em;color:var(--brass-ink);background:var(--brass);border-radius:7px;padding:2px 8px}
+.row.big.done .bigtag{background:var(--line);color:var(--muted)}
 .note{flex-basis:100%;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .tick{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center}
 .tick::after{content:"";width:12px;height:7px;border:solid var(--brass-ink);border-width:0 0 3px 3px;transform:rotate(-45deg) translate(1px,-1px);opacity:0}
@@ -194,6 +201,7 @@ function renderPlan(all){
   });
 }
 
+var BIG_MIN=8; /* ab so vielen Personen: große Gruppe hervorheben */
 function render(all){
   renderPlan(all);
   var list=all.filter(function(x){return !isPlan(x);});
@@ -227,11 +235,16 @@ function render(all){
       var n=document.createElement("div");n.className="now";n.textContent="jetzt "+p2(now.getHours())+":"+p2(now.getMinutes());
       tl.appendChild(n);
     }
-    var row=document.createElement("div");row.className="row"+(x.done?" done":"");
+    var big=Number(x.people)>=BIG_MIN;
+    var row=document.createElement("div");row.className="row"+(big?" big":"")+(x.done?" done":"");
     var t=document.createElement("div");t.className="t"+(x.time===prev?" repeat":"");t.textContent=x.time;
     var info=document.createElement("div");info.className="info";
     var pp=document.createElement("span");pp.className="pp";pp.textContent=x.people+" Pers.";
     info.appendChild(pp);
+    if(big){
+      var bg=document.createElement("span");bg.className="bigtag";bg.textContent="\uD83D\uDC65 Große Gruppe";
+      info.appendChild(bg);
+    }
     if(x.table){
       var tb=document.createElement("span");tb.className="tb";tb.textContent="Tisch "+x.table;
       info.appendChild(tb);
