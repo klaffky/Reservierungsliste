@@ -73,6 +73,9 @@ h1{font:800 clamp(34px,10vw,46px)/1 var(--display);letter-spacing:-.02em;margin:
 .now{display:flex;align-items:center;gap:10px;color:var(--brass);font:600 13px var(--body);margin:4px 0}
 .now::before,.now::after{content:"";height:2px;background:var(--brass);border-radius:2px}
 .now::before{width:14px}.now::after{flex:1}
+.gap{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px dashed var(--sage);border-radius:var(--r-md);color:var(--sage);font-size:14px;line-height:1.3}
+.gap.active{border-style:solid;background:rgba(134,192,160,.14);font-weight:650}
+.gap .gi{font-size:18px;flex:none}
 .empty{padding:30px 18px;text-align:center;color:var(--muted);border:1px dashed var(--line);border-radius:var(--r-lg)}
 .empty b{display:block;color:var(--text);font:600 18px var(--display);margin-bottom:4px}
 
@@ -383,6 +386,18 @@ function toast(text,actionLabel,action){
 function hideToast(){$("toast").classList.add("hidden")}
 
 /* ---------- Liste ---------- */
+const GAP_MIN=60; /* ab so vielen Minuten zwischen zwei Reservierungen gibt es einen Lücken-Hinweis */
+function fmtDur(m){const h=Math.floor(m/60),r=m%60;return h?(r?h+" Std "+r+" min":h+" Std"):r+" min"}
+function gapEl(a,b,nowM){
+  const am=mins(a),bm=mins(b),len=bm-am;
+  if(len<GAP_MIN)return null;
+  const active=nowM>=am&&nowM<bm;
+  const g=el("div","gap"+(active?" active":""));
+  g.append(el("span","gi","⏳"),el("span",null,active
+    ?"Jetzt Vorbereitungszeit · noch "+fmtDur(bm-nowM)+" bis "+b
+    :"Lücke "+fmtDur(len)+" ("+a+" → "+b+") · Zeit zum Vorbereiten"));
+  return g;
+}
 function render(){
   const root=$("timeline");root.innerHTML="";
   const list=sorted(),t=list.length,d=list.filter(x=>x.done).length,ppl=totalPeople(list);
@@ -398,6 +413,7 @@ function render(){
   const now=nowHM(),nowM=mins(now);let markerDone=false,prev=null;
   const marker=()=>{const m=el("div","now","Jetzt "+now);root.append(m);markerDone=true};
   list.forEach(x=>{
+    if(prev!==null){const g=gapEl(prev,x.time,nowM);if(g)root.append(g)}
     if(!markerDone&&x.time>now)marker();
     const row=el("div","row"+(x.done?" done":""));
     const hit=el("button","hit");hit.type="button";hit.setAttribute("aria-pressed",!!x.done);
