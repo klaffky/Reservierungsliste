@@ -80,6 +80,13 @@ h1{font:800 clamp(34px,10vw,46px)/1 var(--display);letter-spacing:-.02em;margin:
 .row.big.done .t,.row.big.done .pp{color:var(--muted)}
 .bigtag{font-size:12px;font-weight:800;letter-spacing:.02em;color:var(--brass-ink);background:var(--brass);border-radius:7px;padding:2px 8px}
 .row.big.done .bigtag{background:var(--line);color:var(--muted)}
+.food{flex-basis:100%;font-size:13px;color:var(--sage);overflow-wrap:anywhere}
+.seg{display:flex;gap:6px}
+.seg button{flex:1;min-height:48px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);font-weight:650;font-size:15px}
+.seg button[aria-pressed="true"]{background:var(--brass);border-color:var(--brass);color:var(--brass-ink)}
+.dish{display:flex;gap:6px;margin-top:6px}
+.dish input{flex:1;min-width:0}
+.dish .x{flex:none;width:48px;background:none;border:0;color:var(--muted);font-size:18px}
 .gap{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px dashed var(--sage);border-radius:var(--r-md);color:var(--sage);font-size:14px;line-height:1.3}
 .gap.active{border-style:solid;background:rgba(134,192,160,.14);font-weight:650}
 .gap .gi{font-size:18px;flex:none}
@@ -208,7 +215,7 @@ dialog::backdrop{background:rgba(5,10,9,.7)}
         <button class="btn primary" id="syncSave" type="button">PIN speichern &amp; testen</button>
         <button class="btn danger" id="syncOff" type="button">Sync ausschalten</button>
       </div>
-      <p class="hint" style="margin-top:16px">Nach jeder Änderung wird die Liste (Uhrzeit, Personen, Tisch – keine Namen) an deinen Cloudflare-Dienst geschickt, damit das Widget auf dem Home-Bildschirm sie anzeigen kann. Das Archiv bleibt nur auf diesem Gerät. Schalte den Sync nur auf dem Gerät ein, auf dem du die Liste pflegst.</p>
+      <p class="hint" style="margin-top:16px">Nach jeder Änderung wird die Liste (Uhrzeit, Personen, Tisch, Essen – keine Namen) an deinen Cloudflare-Dienst geschickt, damit das Widget auf dem Home-Bildschirm sie anzeigen kann. Das Archiv bleibt nur auf diesem Gerät. Schalte den Sync nur auf dem Gerät ein, auf dem du die Liste pflegst.</p>
     </div>
   </details>
 
@@ -250,6 +257,19 @@ dialog::backdrop{background:rgba(5,10,9,.7)}
         <input id="fPeople" type="number" min="1" max="100" inputmode="numeric" required>
         <button type="button" id="pPlus" aria-label="Eine Person mehr">+</button>
       </div>
+    </div>
+    <div class="field">
+      <label>Essen</label>
+      <div class="seg" id="foodSeg">
+        <button type="button" data-food="" aria-pressed="true">Offen</button>
+        <button type="button" data-food="menu" aria-pressed="false">Menü</button>
+        <button type="button" data-food="alacarte" aria-pressed="false">À la carte</button>
+      </div>
+      <div id="menuBox" class="hidden">
+        <div id="dishList"></div>
+        <button class="textbtn" id="addDish" type="button">＋ Speise hinzufügen</button>
+      </div>
+      <p class="hint hidden" id="alaHint" style="margin:10px 0 0">Alles von der Karte.</p>
     </div>
     <div class="btns">
       <button class="btn danger hidden" id="resDelete" type="button">Löschen</button>
@@ -430,6 +450,7 @@ function render(){
     const info=el("span","info");info.append(el("span","pp",plural(Number(x.people),"Person","Personen")));
     if(big)info.append(el("span","bigtag","👥 Große Gruppe"));
     if(x.table)info.append(el("span","tb","Tisch "+x.table));
+    const ft=foodText(x.food);if(ft)info.append(el("span","food","🍽 "+ft));
     const late=nowM-mins(x.time);
     if(!x.done&&late>=10&&late<=240)info.append(el("span","late","seit "+late+" min fällig"));
     hit.append(tm,info,el("span","tick"));
@@ -451,13 +472,44 @@ document.querySelectorAll("dialog").forEach(dl=>{
 });
 
 /* ---------- Reservierung anlegen / bearbeiten ---------- */
-let editing=null;
+let editing=null,foodType="",dishes=[];
+function foodText(f){
+  if(!f||!f.type)return"";
+  if(f.type==="alacarte")return"À la carte – alles von der Karte";
+  const d=(f.dishes||[]).filter(Boolean);
+  return"Menü"+(d.length?": "+d.join(" · "):"");
+}
+function renderFood(){
+  document.querySelectorAll("#foodSeg button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.food===foodType)));
+  $("menuBox").classList.toggle("hidden",foodType!=="menu");
+  $("alaHint").classList.toggle("hidden",foodType!=="alacarte");
+  const root=$("dishList");root.innerHTML="";
+  if(foodType!=="menu")return;
+  dishes.forEach((d,i)=>{
+    const row=el("div","dish"),inp=el("input");inp.type="text";inp.maxLength=60;inp.value=d;inp.placeholder="Speise "+(i+1);
+    inp.setAttribute("aria-label","Speise "+(i+1));inp.oninput=()=>{dishes[i]=inp.value};
+    const x=el("button","x","✕");x.type="button";x.setAttribute("aria-label","Speise entfernen");
+    x.onclick=()=>{dishes.splice(i,1);renderFood()};
+    row.append(inp,x);root.append(row);
+  });
+}
+document.querySelectorAll("#foodSeg button").forEach(b=>b.onclick=()=>{
+  foodType=b.dataset.food;
+  if(foodType==="menu"&&!dishes.length)dishes=[""];
+  renderFood();
+  if(foodType==="menu"){const last=$("dishList").querySelector(".dish:last-child input");if(last&&!last.value)last.focus()}
+});
+$("addDish").onclick=()=>{dishes.push("");renderFood();const last=$("dishList").querySelector(".dish:last-child input");if(last)last.focus()};
 function openRes(item){
   editing=item||null;
   $("resTitle").textContent=item?"Reservierung bearbeiten":"Neue Reservierung";
   $("fTime").value=item?item.time:(sorted().slice(-1)[0]?.time||"18:00");
   $("fPeople").value=item?item.people:2;
   $("fTable").value=item?(item.table||""):"";
+  foodType=(item&&item.food&&item.food.type)||"";
+  dishes=foodType==="menu"?((item.food.dishes||[]).slice()):[];
+  if(foodType==="menu"&&!dishes.length)dishes=[""];
+  renderFood();
   $("resDelete").classList.toggle("hidden",!item);
   $("resDlg").showModal();
 }
@@ -467,8 +519,10 @@ $("pPlus").onclick=()=>{$("fPeople").value=Math.min(100,(+$("fPeople").value||0)
 $("resForm").onsubmit=e=>{
   const time=$("fTime").value,people=Number($("fPeople").value),table=$("fTable").value.trim();
   if(!/^\d\d:\d\d$/.test(time)||!Number.isInteger(people)||people<1||people>100){e.preventDefault();toast("Bitte Uhrzeit und 1–100 Personen eintragen");return}
-  if(editing){Object.assign(editing,{time,people,table})}
-  else bookings.push({id:"manual"+Date.now(),group:"Neue Liste",time,people,table,note:"",done:false});
+  const food=foodType?{type:foodType,dishes:foodType==="menu"?dishes.map(d=>d.trim()).filter(Boolean):[]}:null;
+  const note=foodText(food);
+  if(editing){Object.assign(editing,{time,people,table,food,note})}
+  else bookings.push({id:"manual"+Date.now(),group:"Neue Liste",time,people,table,note,food,done:false});
   save();render();toast(editing?"Reservierung gespeichert":"Reservierung um "+time+" eingetragen");
 };
 $("resDelete").onclick=()=>{
