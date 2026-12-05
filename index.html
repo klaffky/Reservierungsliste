@@ -128,6 +128,8 @@ details.sect[open]>summary::after{content:"–"}
 .day-row{display:flex;gap:12px;padding:6px 0;border-top:1px solid var(--line);font-size:15px}
 .day-row .dt{font:600 15px var(--display);font-variant-numeric:tabular-nums;width:50px}
 .day-row.no{color:var(--muted)}
+button.day-row{background:none;border:0;border-top:1px solid var(--line);width:100%;text-align:left;color:inherit;font:inherit;font-size:15px;min-height:46px;align-items:flex-start;padding:10px 0}
+button.day-row .food{display:block;margin-top:2px}
 .day-body .btns{margin-top:12px}
 
 /* ---------- Untere Leiste ---------- */
@@ -198,7 +200,12 @@ dialog::backdrop{background:rgba(5,10,9,.7)}
 
   <details class="sect" id="plannedSect">
     <summary>Vorgeplant <span class="count" id="plannedCount"></span></summary>
-    <div class="sect-body" id="plannedList"></div>
+    <div class="sect-body">
+      <div class="field" style="margin-top:0"><label for="newPlanDate">Tag manuell vorplanen</label>
+        <div class="btns"><input id="newPlanDate" type="date"><button class="btn" id="newPlanBtn" type="button">＋ Tag anlegen</button></div>
+      </div>
+      <div id="plannedList"></div>
+    </div>
   </details>
 
   <details class="sect" id="archiveSect">
@@ -500,10 +507,12 @@ document.querySelectorAll("#foodSeg button").forEach(b=>b.onclick=()=>{
   if(foodType==="menu"){const last=$("dishList").querySelector(".dish:last-child input");if(last&&!last.value)last.focus()}
 });
 $("addDish").onclick=()=>{dishes.push("");renderFood();const last=$("dishList").querySelector(".dish:last-child input");if(last)last.focus()};
-function openRes(item){
-  editing=item||null;
-  $("resTitle").textContent=item?"Reservierung bearbeiten":"Neue Reservierung";
-  $("fTime").value=item?item.time:(sorted().slice(-1)[0]?.time||"18:00");
+let editingDay=null; /* gesetzt, wenn eine vorgeplante Reservierung bearbeitet/angelegt wird */
+function openRes(item,day){
+  editing=item||null;editingDay=day||null;
+  $("resTitle").textContent=(item?"Reservierung bearbeiten":"Neue Reservierung")+(day?" · "+fmtLong(day.isoDate):"");
+  const refList=day?day.items.slice().sort((a,b)=>a.time.localeCompare(b.time)):sorted();
+  $("fTime").value=item?item.time:(refList.slice(-1)[0]?.time||"18:00");
   $("fPeople").value=item?item.people:2;
   $("fTable").value=item?(item.table||""):"";
   foodType=(item&&item.food&&item.food.type)||"";
@@ -521,12 +530,26 @@ $("resForm").onsubmit=e=>{
   if(!/^\d\d:\d\d$/.test(time)||!Number.isInteger(people)||people<1||people>100){e.preventDefault();toast("Bitte Uhrzeit und 1–100 Personen eintragen");return}
   const food=foodType?{type:foodType,dishes:foodType==="menu"?dishes.map(d=>d.trim()).filter(Boolean):[]}:null;
   const note=foodText(food);
+  if(editingDay){
+    if(editing)Object.assign(editing,{time,people,table,food,note});
+    else editingDay.items.push({id:"plan"+Date.now(),group:"Vorgeplant",time,people,table,note,food,done:false});
+    openPlanned.add(editingDay.isoDate);
+    save();renderPlanned();toast(editing?"Vorplanung gespeichert":"Für den "+fmtLong(editingDay.isoDate)+" um "+time+" vorgeplant");
+    return;
+  }
   if(editing){Object.assign(editing,{time,people,table,food,note})}
   else bookings.push({id:"manual"+Date.now(),group:"Neue Liste",time,people,table,note,food,done:false});
   save();render();toast(editing?"Reservierung gespeichert":"Reservierung um "+time+" eingetragen");
 };
 $("resDelete").onclick=()=>{
-  if(!editing)return;const gone=editing,idx=bookings.indexOf(gone);
+  if(!editing)return;
+  if(editingDay){
+    const day=editingDay,gone=editing,i=day.items.indexOf(gone);
+    day.items.splice(i,1);save();renderPlanned();$("resDlg").close();
+    toast("Reservierung "+gone.time+" gelöscht","Rückgängig",()=>{day.items.splice(i,0,gone);save();renderPlanned()});
+    return;
+  }
+  const gone=editing,idx=bookings.indexOf(gone);
   bookings.splice(idx,1);save();render();$("resDlg").close();
   toast("Reservierung "+gone.time+" gelöscht","Rückgängig",()=>{bookings.push(gone);save();render()});
 };
@@ -674,19 +697,34 @@ function activatePlanned(silentIfNone){
     toast("Vorgeplante Liste für heute geladen ("+plural(bookings.length,"Eintrag","Einträge")+")");
   }else renderPlanned();
 }
+const openPlanned=new Set();
+$("newPlanBtn").onclick=()=>{
+  const iso=$("newPlanDate").value,today=localISO(new Date());
+  if(!iso){toast("Bitte erst ein Datum wählen");return}
+  if(iso<=today){toast("Für heute einfach die normale Liste nutzen – vorplanen geht ab morgen");return}
+  let day=planned.find(p=>p.isoDate===iso);
+  if(!day){day={isoDate:iso,items:[]};planned.push(day);planned.sort((a,b)=>a.isoDate.localeCompare(b.isoDate));save()}
+  $("newPlanDate").value="";openPlanned.add(iso);renderPlanned();openRes(null,day);
+};
 function renderPlanned(){
   const root=$("plannedList");if(!root)return;root.innerHTML="";
   $("plannedCount").textContent=planned.length?plural(planned.length,"Tag","Tage"):"";
-  if(!planned.length){root.append(el("p","hint","Noch nichts vorgeplant. Im Foto-Dialog einfach einen späteren Tag wählen, dann bleibt die heutige Liste, wie sie ist."));return}
+  if(!planned.length){root.append(el("p","hint","Noch nichts vorgeplant. Oben einen Tag anlegen oder im Foto-Dialog einen späteren Tag wählen, dann bleibt die heutige Liste, wie sie ist."));return}
   const today=localISO(new Date());
   if(planned.some(p=>p.isoDate===today)&&bookings.length)
     root.append(el("p","hint","Für heute ist etwas vorgeplant. Es wird automatisch geladen, sobald die aktuelle Liste leer ist – oder hier per Knopf sofort."));
   planned.forEach(day=>{
     const det=el("details","day"),sum=el("summary");
+    det.open=openPlanned.has(day.isoDate);
+    det.ontoggle=()=>{if(det.open)openPlanned.add(day.isoDate);else openPlanned.delete(day.isoDate)};
     sum.append(el("span","d",dayLabel(day.isoDate)),el("span","m",totalPeople(day.items)+" Gäste, "+plural(day.items.length,"Reservierung","Reservierungen")));
     const body=el("div","day-body");
     day.items.slice().sort((a,b)=>a.time.localeCompare(b.time)).forEach(x=>{
-      const r=el("div","day-row");r.append(el("span","dt",x.time),el("span",null,x.people+" Pers."+(x.table?", Tisch "+x.table:"")));body.append(r)});
+      const r=el("button","day-row");r.type="button";r.setAttribute("aria-label","Vorgeplante Reservierung "+x.time+" bearbeiten");
+      const txt=el("span",null,(Number(x.people)>=BIG_MIN?"👥 ":"")+x.people+" Pers."+(x.table?", Tisch "+x.table:""));
+      const ft=foodText(x.food);if(ft)txt.append(el("span","food","🍽 "+ft));
+      r.append(el("span","dt",x.time),txt);r.onclick=()=>openRes(x,day);body.append(r)});
+    const add=el("button","textbtn","＋ Reservierung hinzufügen");add.type="button";add.onclick=()=>openRes(null,day);body.append(add);
     const btns=el("div","btns");
     const ld=el("button","btn primary","Als Liste laden");ld.type="button";ld.onclick=()=>loadPlanned(day);
     const rm=el("button","btn danger","Löschen");rm.type="button";

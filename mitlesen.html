@@ -192,9 +192,9 @@ function renderPlan(all){
     rows.forEach(function(x){
       var r=document.createElement("div");r.className="prow";
       var t=document.createElement("span");t.className="pt";t.textContent=x.time;
-      var p=document.createElement("span");p.textContent=x.people+" Pers."+(x.table?" · Tisch "+x.table:"");
+      var p=document.createElement("span");p.textContent=(Number(x.people)>=BIG_MIN?"\uD83D\uDC65 ":"")+x.people+" Pers."+(x.table?" · Tisch "+x.table:"");
       r.appendChild(t);r.appendChild(p);
-      if(x.note){var n=document.createElement("span");n.className="pn";n.textContent=x.note;r.appendChild(n);}
+      if(x.note){var n=document.createElement("span");n.className="pn";n.textContent="\uD83C\uDF7D "+x.note;r.appendChild(n);}
       body.appendChild(r);
     });
     det.appendChild(body);box.appendChild(det);
@@ -250,7 +250,7 @@ function render(all){
       info.appendChild(tb);
     }
     if(x.note){
-      var nt=document.createElement("span");nt.className="note";nt.textContent=x.note;
+      var nt=document.createElement("span");nt.className="note";nt.textContent="\uD83C\uDF7D "+x.note;
       info.appendChild(nt);
     }
     var tick=document.createElement("span");tick.className="tick";tick.setAttribute("aria-hidden","true");
