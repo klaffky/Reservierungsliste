@@ -64,6 +64,10 @@ h1{font:800 clamp(30px,9vw,42px)/1 var(--display);letter-spacing:-.02em;margin:0
 .row.big.done .t,.row.big.done .pp{color:var(--muted)}
 .bigtag{font-size:12px;font-weight:800;letter-spacing:.02em;color:var(--brass-ink);background:var(--brass);border-radius:7px;padding:2px 8px}
 .row.big.done .bigtag{background:var(--line);color:var(--muted)}
+.gap{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px dashed #86c0a0;border-radius:var(--r-md);color:#86c0a0;font-size:14px;line-height:1.3}
+.gap.active{border-style:solid;background:rgba(134,192,160,.14);font-weight:650}
+.gap .gi{font-size:18px;flex:none}
+.pgap{padding:6px 0 6px 62px;border-top:1px solid var(--line);font-size:13px;color:#86c0a0}
 .note{flex-basis:100%;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .tick{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center}
 .tick::after{content:"";width:12px;height:7px;border:solid var(--brass-ink);border-width:0 0 3px 3px;transform:rotate(-45deg) translate(1px,-1px);opacity:0}
@@ -189,7 +193,10 @@ function renderPlan(all){
     mm.textContent=rows.length+" Res. · "+persons+" Pers.";
     sum.appendChild(dd);sum.appendChild(mm);det.appendChild(sum);
     var body=document.createElement("div");body.className="pbody";
+    var pprev="";
     rows.forEach(function(x){
+      if(pprev){var pg=gapEl(pprev,x.time,0,true);if(pg)body.appendChild(pg);}
+      pprev=x.time;
       var r=document.createElement("div");r.className="prow";
       var t=document.createElement("span");t.className="pt";t.textContent=x.time;
       var p=document.createElement("span");p.textContent=(Number(x.people)>=BIG_MIN?"\uD83D\uDC65 ":"")+x.people+" Pers."+(x.table?" · Tisch "+x.table:"");
@@ -201,6 +208,26 @@ function renderPlan(all){
   });
 }
 
+var GAP_MIN=60; /* ab so vielen Minuten zwischen zwei Reservierungen: Vorbereitungspause */
+function fmtDur(m){var h=Math.floor(m/60),r=m%60;return h?(r?h+" Std "+r+" min":h+" Std"):r+" min";}
+function gapEl(a,b,nowM,isPlanDay){
+  var am=mins(a),bm=mins(b),len=bm-am;
+  if(len<GAP_MIN)return null;
+  var g=document.createElement("div");
+  if(isPlanDay){
+    g.className="pgap";g.textContent="\u23F3 Pause "+fmtDur(len)+" ("+a+" \u2192 "+b+") \u00B7 Zeit zum Vorbereiten";
+    return g;
+  }
+  var active=nowM>=am&&nowM<bm;
+  g.className="gap"+(active?" active":"");
+  var i=document.createElement("span");i.className="gi";i.textContent="\u23F3";
+  var t=document.createElement("span");
+  t.textContent=active
+    ?"Jetzt Vorbereitungszeit \u00B7 noch "+fmtDur(bm-nowM)+" bis "+b
+    :"Pause "+fmtDur(len)+" ("+a+" \u2192 "+b+") \u00B7 Zeit zum Vorbereiten";
+  g.appendChild(i);g.appendChild(t);
+  return g;
+}
 var BIG_MIN=8; /* ab so vielen Personen: große Gruppe hervorheben */
 function render(all){
   renderPlan(all);
@@ -230,6 +257,7 @@ function render(all){
   var nowPlaced=false;
   var prev="";
   valid.forEach(function(x){
+    if(prev){var gp=gapEl(prev,x.time,nowM,false);if(gp)tl.appendChild(gp);}
     if(!nowPlaced&&mins(x.time)>=nowM){
       nowPlaced=true;
       var n=document.createElement("div");n.className="now";n.textContent="jetzt "+p2(now.getHours())+":"+p2(now.getMinutes());
