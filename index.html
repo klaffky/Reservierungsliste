@@ -222,7 +222,7 @@ dialog::backdrop{background:rgba(5,10,9,.7)}
         <button class="btn primary" id="syncSave" type="button">PIN speichern &amp; testen</button>
         <button class="btn danger" id="syncOff" type="button">Sync ausschalten</button>
       </div>
-      <p class="hint" style="margin-top:16px">Nach jeder Änderung wird die Liste (Uhrzeit, Personen, Tisch, Essen – keine Namen) an deinen Cloudflare-Dienst geschickt, damit das Widget auf dem Home-Bildschirm sie anzeigen kann. Das Archiv bleibt nur auf diesem Gerät. Schalte den Sync nur auf dem Gerät ein, auf dem du die Liste pflegst.</p>
+      <p class="hint" style="margin-top:16px">Nach jeder Änderung wird die Liste (Uhrzeit, Personen, Tisch, Essen – keine Namen) an deinen Cloudflare-Dienst geschickt, damit das Widget und die Mitlese-Seite sie anzeigen können. Hakt ein Kollege dort etwas ab, holt sich diese App das Häkchen automatisch zurück (alle 15 Sekunden und vor jedem Senden). Das Archiv bleibt nur auf diesem Gerät. Schalte den Sync nur auf dem Gerät ein, auf dem du die Liste pflegst.</p>
     </div>
   </details>
 
@@ -361,12 +361,12 @@ const idb={
 };
 
 let saveOk=true,idbReady=false;
-function save(){
+function save(noSync){
   saveOk=true;
   try{localStorage.setItem(KEY,JSON.stringify(bookings));localStorage.setItem(ARCHIVE_KEY,JSON.stringify(archive));localStorage.setItem(PLANNED_KEY,JSON.stringify(planned))}catch(e){saveOk=false}
   if(idbReady){idb.set(KEY,bookings);idb.set(ARCHIVE_KEY,archive);idb.set(PLANNED_KEY,planned)}
   updateChip();
-  scheduleSync();
+  if(!noSync)scheduleSync();
 }
 
 /* Beim Start: Falls localStorage leer ist, aus IndexedDB zurückholen */
@@ -812,6 +812,44 @@ $("importFile").onchange=async e=>{
 const PIN_KEY="service-abhakliste-syncpin";
 const SYNC_URL=AI_OCR_ENDPOINT+"/api/bookings";
 let syncTimer=null,syncDirty=false,syncBusy=false,syncState={ok:null,at:0,msg:""};
+/* Zwei-Wege-Abgleich der Häkchen: Kollegen dürfen auf der Mitlese-Seite abhaken.
+   syncedDone merkt sich, wie die Häkchen beim letzten Abgleich standen. Weicht der Server
+   ab, obwohl hier nichts geändert wurde, kommt das Häkchen von einem Kollegen und wird übernommen. */
+const SYNCED_KEY="service-abhakliste-synced-done";
+let syncedDone=readLS(SYNCED_KEY,{});if(!syncedDone||typeof syncedDone!=="object"||Array.isArray(syncedDone))syncedDone={};
+let lastPushAt=0;
+function rememberSynced(){
+  syncedDone={};bookings.forEach(b=>{if(b.id)syncedDone[b.id]=!!b.done});
+  try{localStorage.setItem(SYNCED_KEY,JSON.stringify(syncedDone))}catch(e){}
+}
+async function pullMerge(pin){
+  const r=await fetch(SYNC_URL,{headers:{"X-ADMIN-PIN":pin}});
+  const d=await r.json().catch(()=>({}));
+  if(!r.ok)throw Error(d.error||("HTTP "+r.status));
+  const remote=new Map((Array.isArray(d.bookings)?d.bookings:[]).map(x=>[String(x.id),!!x.done]));
+  let changed=0;
+  bookings.forEach(b=>{
+    const id=String(b.id);
+    if(!remote.has(id)||!(id in syncedDone))return;
+    const rd=remote.get(id);
+    if(!!b.done===syncedDone[id]&&rd!==!!b.done){b.done=rd;syncedDone[id]=rd;changed++}
+  });
+  if(changed)try{localStorage.setItem(SYNCED_KEY,JSON.stringify(syncedDone))}catch(e){}
+  return changed;
+}
+async function pullSync(){
+  const pin=syncPin();
+  /* kurz nach dem eigenen Senden nicht abgleichen: der Server kann kurz noch den alten Stand zeigen */
+  if(!pin||syncBusy||syncDirty||document.hidden||Date.now()-lastPushAt<30000)return;
+  syncBusy=true;
+  try{
+    const n=await pullMerge(pin);
+    if(n){save(true);render();toast(plural(n,"Häkchen","Häkchen")+" von Kollegen übernommen")}
+  }catch(e){/* leise: beim nächsten Mal wieder */}
+  syncBusy=false;
+  if(syncDirty)scheduleSync();
+}
+setInterval(pullSync,15000);
 function syncPin(){try{return localStorage.getItem(PIN_KEY)||""}catch(e){return""}}
 function scheduleSync(){
   if(!syncPin())return;
@@ -833,11 +871,15 @@ async function pushSync(){
   if(!pin||!syncDirty||syncBusy)return;
   syncBusy=true;syncDirty=false;
   try{
+    /* Erst Häkchen der Kollegen holen, damit das Senden sie nicht überschreibt */
+    const got=await pullMerge(pin);
+    if(got){save(true);render()}
     const payload=syncPayload();
     const planN=payload.filter(x=>String(x.group||"").indexOf("PLAN:")===0).length;
     const r=await fetch(SYNC_URL,{method:"POST",headers:{"Content-Type":"application/json","X-ADMIN-PIN":pin},body:JSON.stringify({bookings:payload})});
     const d=await r.json().catch(()=>({}));
     if(!r.ok)throw Error(d.error||("HTTP "+r.status));
+    rememberSynced();lastPushAt=Date.now();
     syncState={ok:true,at:Date.now(),msg:"",heute:payload.length-planN,plan:planN};
   }catch(e){
     syncDirty=true;
@@ -881,6 +923,7 @@ $("syncOff").onclick=()=>{
   toast("Sync ausgeschaltet");
 };
 window.addEventListener("online",()=>{if(syncDirty)pushSync()});
+document.addEventListener("visibilitychange",()=>{if(!document.hidden)setTimeout(pullSync,300)});
 document.addEventListener("visibilitychange",()=>{if(!document.hidden&&syncDirty)pushSync()});
 
 /* ---------- Start ---------- */

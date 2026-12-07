@@ -68,6 +68,8 @@ h1{font:800 clamp(30px,9vw,42px)/1 var(--display);letter-spacing:-.02em;margin:0
 .gap.active{border-style:solid;background:rgba(134,192,160,.14);font-weight:650}
 .gap .gi{font-size:18px;flex:none}
 .pgap{padding:6px 0 6px 62px;border-top:1px solid var(--line);font-size:13px;color:#86c0a0}
+.timeline .row{cursor:pointer;-webkit-tap-highlight-color:transparent;user-select:none}
+.timeline .row:active{filter:brightness(1.12)}
 .note{flex-basis:100%;font-size:13px;color:var(--muted);overflow-wrap:anywhere}
 .tick{flex:none;width:30px;height:30px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center}
 .tick::after{content:"";width:12px;height:7px;border:solid var(--brass-ink);border-width:0 0 3px 3px;transform:rotate(-45deg) translate(1px,-1px);opacity:0}
@@ -110,11 +112,11 @@ h1{font:800 clamp(30px,9vw,42px)/1 var(--display);letter-spacing:-.02em;margin:0
       <p class="today" id="today"></p>
       <h1>Service</h1>
     </div>
-    <span class="chip" id="chip">nur lesen</span>
+    <span class="chip" id="chip">Antippen = abhaken</span>
   </div>
 
   <section id="login" class="login hidden">
-    <p>Zum Mitlesen die Team-PIN eingeben.</p>
+    <p>Zum Mitlesen und Abhaken die Team-PIN eingeben.</p>
     <input id="pin" type="password" inputmode="numeric" autocomplete="off" placeholder="PIN" aria-label="Team-PIN">
     <div class="err" id="loginErr" role="alert"></div>
     <button class="btn" id="loginBtn" type="button">Liste anzeigen</button>
@@ -144,6 +146,8 @@ var KEY="service-mitlesen-pin";
 var REFRESH_MS=30000;
 var pin="";
 var timer=null;
+var lastAll=[];
+var overrides={}; /* id -> {done, until}: eigene Häkchen gelten kurz weiter, falls der Server noch den alten Stand liefert */
 
 function $(id){return document.getElementById(id);}
 function lsGet(){try{return localStorage.getItem(KEY)||"";}catch(e){return "";}}
@@ -229,6 +233,38 @@ function gapEl(a,b,nowM,isPlanDay){
   return g;
 }
 var BIG_MIN=8; /* ab so vielen Personen: große Gruppe hervorheben */
+function applyOverrides(all){
+  var now=Date.now();
+  all.forEach(function(b){
+    if(!b||isPlan(b)||!b.id)return;
+    var o=overrides[b.id];if(!o)return;
+    if(Boolean(b.done)===o.done||now>o.until){delete overrides[b.id];return;}
+    b.done=o.done;
+  });
+}
+function toggle(x){
+  var nd=!x.done;
+  x.done=nd;
+  if(x.id)overrides[x.id]={done:nd,until:Date.now()+90000};
+  if(navigator.vibrate)navigator.vibrate(12);
+  render(lastAll);
+  fetch(API,{method:"POST",headers:{"Content-Type":"application/json","X-Team-PIN":pin},
+    body:JSON.stringify({action:"toggle",id:x.id,time:x.time,people:x.people,table:x.table||"",done:nd})})
+    .then(function(r){return r.json().catch(function(){return {};}).then(function(j){return {status:r.status,body:j};});})
+    .then(function(res){
+      if(res.status===401){lsDel();pin="";showLogin("PIN ist falsch.");return;}
+      if(res.status<200||res.status>=300)throw new Error((res.body&&res.body.error)||("HTTP "+res.status));
+      $("chip").textContent="Gespeichert";$("chip").classList.remove("warn");
+      setTimeout(function(){if(!$("chip").classList.contains("warn"))$("chip").textContent="Antippen = abhaken";},2000);
+    })
+    .catch(function(err){
+      x.done=!nd;
+      if(x.id)delete overrides[x.id];
+      render(lastAll);
+      $("chip").textContent="Abhaken fehlgeschlagen";$("chip").classList.add("warn");
+      $("stand").textContent=(err&&err.message?err.message:"Fehler")+" \u2013 bitte nochmal versuchen.";
+    });
+}
 function render(all){
   renderPlan(all);
   var list=all.filter(function(x){return !isPlan(x);});
@@ -283,6 +319,12 @@ function render(all){
     }
     var tick=document.createElement("span");tick.className="tick";tick.setAttribute("aria-hidden","true");
     row.appendChild(t);row.appendChild(info);row.appendChild(tick);
+    row.setAttribute("role","button");row.tabIndex=0;row.setAttribute("aria-pressed",x.done?"true":"false");
+    row.setAttribute("aria-label",x.time+", "+x.people+" Personen"+(x.table?", Tisch "+x.table:"")+(x.done?", abgehakt":""));
+    (function(item){
+      row.addEventListener("click",function(){toggle(item);});
+      row.addEventListener("keydown",function(e){if(e.key==="Enter"||e.key===" "){e.preventDefault();toggle(item);}});
+    })(x);
     tl.appendChild(row);
     prev=x.time;
   });
@@ -304,10 +346,12 @@ function load(first){
         throw new Error((res.body&&res.body.error)||"Unerwartete Antwort");
       }
       showView();
-      render(res.body.bookings);
+      applyOverrides(res.body.bookings);
+      lastAll=res.body.bookings;
+      render(lastAll);
       var n=new Date();
       $("stand").textContent="Stand "+p2(n.getHours())+":"+p2(n.getMinutes())+" · lädt alle 30 s";
-      $("chip").textContent="nur lesen";$("chip").classList.remove("warn");
+      $("chip").textContent="Antippen = abhaken";$("chip").classList.remove("warn");
       if(!timer)timer=setInterval(function(){load(false);},REFRESH_MS);
     })
     .catch(function(err){
