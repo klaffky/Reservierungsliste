@@ -500,17 +500,20 @@ const MENU_KARTE=[
   "Apfelstrudel mit Vanillesauce, Vanilleis und Sahne"
 ];
 /* Der Cloudflare-Dienst speichert pro Eintrag nur 300 Zeichen Notiz: lange Menüs werden für die Mitlese-Seite gekürzt */
+/* Kurzname eines Gerichts: Kohl, Gemüse, Soße bleiben stehen; Kartoffelbeilagen und Eis/Sahne entfallen */
+function dishKurz(d){
+  return d.replace(/(,| und| mit)? ?(Petersilien)?Kartoffel\p{L}*$/iu,"").replace(/,? ?(mit )?Vanille.*$/i,"").trim()||d;
+}
 function syncNote(x){
   const full=x.note||"";
-  if(full.length<=300||!x.food||x.food.type!=="menu")return full.slice(0,300);
-  const kurz=(x.food.dishes||[]).filter(Boolean).map(d=>d.split(/ mit | an |, | o\. /)[0]);
-  return ("Menü: "+kurz.join(" · ")).slice(0,300);
+  if(!x.food||x.food.type!=="menu")return full.slice(0,300);
+  return foodShort(x.food).slice(0,300);
 }
 /* Kurzform fürs Anzeigen in der Liste: lange Menüs auf die Gerichtsnamen eindampfen */
 function foodShort(f){
   const full=foodText(f);
   if(!f||f.type!=="menu"||full.length<=70)return full;
-  const d=(f.dishes||[]).filter(Boolean).map(x=>x.split(/ mit | an |, | o\. /)[0]);
+  const d=(f.dishes||[]).filter(Boolean).map(dishKurz);
   return "Menü ("+d.length+"): "+d.join(" · ");
 }
 function foodText(f){
@@ -975,7 +978,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&syncDirty
    GitHub Pages lässt Browser eine Seite bis zu 10 Minuten zwischenspeichern. Darum fragt die App beim Start
    (ohne Zwischenspeicher) nach, ob es eine neuere Version gibt, und lädt sich dann selbst neu.
    BUILD bei jeder Änderung an der App hochzählen. */
-const BUILD="2026-12-10d";
+const BUILD="2026-12-10e";
 async function checkUpdate(auto){
   try{
     const r=await fetch(location.pathname+"?chk="+Date.now(),{cache:"no-store"});
