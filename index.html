@@ -80,7 +80,7 @@ h1{font:800 clamp(34px,10vw,46px)/1 var(--display);letter-spacing:-.02em;margin:
 .row.big.done .t,.row.big.done .pp{color:var(--muted)}
 .bigtag{font-size:12px;font-weight:800;letter-spacing:.02em;color:var(--brass-ink);background:var(--brass);border-radius:7px;padding:2px 8px}
 .row.big.done .bigtag{background:var(--line);color:var(--muted)}
-.food{flex-basis:100%;font-size:13px;color:var(--sage);overflow-wrap:anywhere}
+.food{flex-basis:100%;font-size:12.5px;line-height:1.35;color:var(--sage);overflow-wrap:anywhere}
 .seg{display:flex;gap:6px}
 .seg button{flex:1;min-height:48px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);font-weight:650;font-size:15px}
 .seg button[aria-pressed="true"]{background:var(--brass);border-color:var(--brass);color:var(--brass-ink)}
@@ -465,7 +465,7 @@ function render(){
     const info=el("span","info");info.append(el("span","pp",plural(Number(x.people),"Person","Personen")));
     if(big)info.append(el("span","bigtag","👥 Große Gruppe"));
     if(x.table)info.append(el("span","tb","Tisch "+x.table));
-    const ft=foodText(x.food);if(ft)info.append(el("span","food","🍽 "+ft));
+    const ft=foodShort(x.food);if(ft)info.append(el("span","food","🍽 "+ft));
     const late=nowM-mins(x.time);
     if(!x.done&&late>=10&&late<=240)info.append(el("span","late","seit "+late+" min fällig"));
     hit.append(tm,info,el("span","tick"));
@@ -505,6 +505,13 @@ function syncNote(x){
   if(full.length<=300||!x.food||x.food.type!=="menu")return full.slice(0,300);
   const kurz=(x.food.dishes||[]).filter(Boolean).map(d=>d.split(/ mit | an |, | o\. /)[0]);
   return ("Menü: "+kurz.join(" · ")).slice(0,300);
+}
+/* Kurzform fürs Anzeigen in der Liste: lange Menüs auf die Gerichtsnamen eindampfen */
+function foodShort(f){
+  const full=foodText(f);
+  if(!f||f.type!=="menu"||full.length<=70)return full;
+  const d=(f.dishes||[]).filter(Boolean).map(x=>x.split(/ mit | an |, | o\. /)[0]);
+  return "Menü ("+d.length+"): "+d.join(" · ");
 }
 function foodText(f){
   if(!f||!f.type)return"";
@@ -759,7 +766,7 @@ function renderPlanned(){
     day.items.slice().sort((a,b)=>a.time.localeCompare(b.time)).forEach(x=>{
       const r=el("button","day-row");r.type="button";r.setAttribute("aria-label","Vorgeplante Reservierung "+x.time+" bearbeiten");
       const txt=el("span",null,(Number(x.people)>=BIG_MIN?"👥 ":"")+x.people+" Pers."+(x.table?", Tisch "+x.table:""));
-      const ft=foodText(x.food);if(ft)txt.append(el("span","food","🍽 "+ft));
+      const ft=foodShort(x.food);if(ft)txt.append(el("span","food","🍽 "+ft));
       r.append(el("span","dt",x.time),txt);r.onclick=()=>openRes(x,day);body.append(r)});
     const add=el("button","textbtn","＋ Reservierung hinzufügen");add.type="button";add.onclick=()=>openRes(null,day);body.append(add);
     const btns=el("div","btns");
