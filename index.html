@@ -80,7 +80,7 @@ h1{font:800 clamp(34px,10vw,46px)/1 var(--display);letter-spacing:-.02em;margin:
 .row.big.done .t,.row.big.done .pp{color:var(--muted)}
 .bigtag{font-size:12px;font-weight:800;letter-spacing:.02em;color:var(--brass-ink);background:var(--brass);border-radius:7px;padding:2px 8px}
 .row.big.done .bigtag{background:var(--line);color:var(--muted)}
-.food{flex-basis:100%;font-size:12.5px;line-height:1.35;color:var(--sage);overflow-wrap:anywhere}
+.food{flex-basis:100%;white-space:pre-line;font-size:13px;line-height:1.4;color:var(--sage);overflow-wrap:anywhere}
 .seg{display:flex;gap:6px}
 .seg button{flex:1;min-height:48px;border-radius:var(--r-sm);border:1px solid var(--line);background:var(--surface-2);font-weight:650;font-size:15px}
 .seg button[aria-pressed="true"]{background:var(--brass);border-color:var(--brass);color:var(--brass-ink)}
@@ -511,10 +511,12 @@ function syncNote(x){
 }
 /* Kurzform fürs Anzeigen in der Liste: lange Menüs auf die Gerichtsnamen eindampfen */
 function foodShort(f){
-  const full=foodText(f);
-  if(!f||f.type!=="menu"||full.length<=70)return full;
-  const d=(f.dishes||[]).filter(Boolean).map(dishKurz);
-  return "Menü ("+d.length+"): "+d.join(" · ");
+  if(!f||!f.type)return"";
+  if(f.type==="alacarte")return"À la carte – alles von der Karte";
+  const d=(f.dishes||[]).filter(Boolean);
+  if(!d.length)return"Menü";
+  const names=d.length>3?d.map(dishKurz):d; /* ab 4 Gerichten die Kurznamen */
+  return"Menü ("+d.length+")\n"+names.map(x=>"• "+x).join("\n");
 }
 function foodText(f){
   if(!f||!f.type)return"";
@@ -978,7 +980,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&syncDirty
    GitHub Pages lässt Browser eine Seite bis zu 10 Minuten zwischenspeichern. Darum fragt die App beim Start
    (ohne Zwischenspeicher) nach, ob es eine neuere Version gibt, und lädt sich dann selbst neu.
    BUILD bei jeder Änderung an der App hochzählen. */
-const BUILD="2026-12-10e";
+const BUILD="2026-12-10f";
 async function checkUpdate(auto){
   try{
     const r=await fetch(location.pathname+"?chk="+Date.now(),{cache:"no-store"});
