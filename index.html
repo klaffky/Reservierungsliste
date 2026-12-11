@@ -89,6 +89,7 @@ h1{font:800 clamp(34px,10vw,46px)/1 var(--display);letter-spacing:-.02em;margin:
 #kartChips button[aria-pressed="true"]{background:var(--brass);border-color:var(--brass);color:var(--brass-ink);font-weight:650}
 .dish{display:flex;gap:6px;margin-top:6px}
 .dish input{flex:1;min-width:0}
+.dish input.qty{flex:none;width:68px;text-align:center;padding:12px 4px}
 .dish .x{flex:none;width:48px;background:none;border:0;color:var(--muted);font-size:18px}
 .gap{display:flex;align-items:center;gap:10px;padding:10px 14px;border:1px dashed var(--sage);border-radius:var(--r-md);color:var(--sage);font-size:14px;line-height:1.3}
 .gap.active{border-style:solid;background:rgba(134,192,160,.14);font-weight:650}
@@ -487,7 +488,7 @@ document.querySelectorAll("dialog").forEach(dl=>{
 });
 
 /* ---------- Reservierung anlegen / bearbeiten ---------- */
-let editing=null,foodType="",dishes=[];
+let editing=null,foodType="",dishes=[],qtys=[];
 /* Speisekarte zum Antippen (Menü-Auswahl). Hier anpassen, wenn sich die Karte ändert. */
 const MENU_KARTE=Array.from(new Set([ /* Set: jedes Gericht nur einmal */
   "Kartoffelsuppe mit Wurstscheiben, Baguette",
@@ -513,22 +514,33 @@ function dishKurz(d){
 function syncNote(x){
   const full=x.note||"";
   if(!x.food||x.food.type!=="menu")return full.slice(0,300);
-  return foodShort(x.food).slice(0,300);
+  let t=foodShort(x.food,true);
+  if(t.length>300){t=t.slice(0,300);const k=t.lastIndexOf("\n");t=(k>0?t.slice(0,k):t)+"\n…"}
+  return t;
 }
+const qOf=(f,n)=>Number(f&&f.qty&&f.qty[n])||0;
+const withQ=(f,n)=>{const q=qOf(f,n);return q?n+" ×"+q:n};
 /* Kurzform fürs Anzeigen in der Liste: lange Menüs auf die Gerichtsnamen eindampfen */
-function foodShort(f){
+function foodShort(f,plain){
   if(!f||!f.type)return"";
   if(f.type==="alacarte")return"À la carte – alles von der Karte";
   const d=(f.dishes||[]).filter(Boolean);
   if(!d.length)return"Menü";
-  const names=d.length>3?d.map(dishKurz):d; /* ab 4 Gerichten die Kurznamen */
-  return"Menü ("+d.length+")\n"+names.map(x=>"• "+x).join("\n");
+  return"Menü ("+d.length+")\n"+d.map(n=>{
+    const nm=d.length>3?dishKurz(n):n,q=qOf(f,n);
+    return(plain?"":"• ")+nm+(q?" ×"+q:"");
+  }).join("\n");
 }
 function foodText(f){
   if(!f||!f.type)return"";
   if(f.type==="alacarte")return"À la carte – alles von der Karte";
   const d=(f.dishes||[]).filter(Boolean);
-  return"Menü"+(d.length?": "+d.join(" · "):"");
+  return"Menü"+(d.length?": "+d.map(n=>withQ(f,n)).join(" · "):"");
+}
+function updTotal(){
+  const t=$("dishTotal");if(!t)return;
+  const sum=qtys.reduce((a,b)=>a+(b||0),0);
+  t.textContent=sum?"Zusammen: "+sum+" Stück":"";
 }
 function renderFood(){
   document.querySelectorAll("#foodSeg button").forEach(b=>b.setAttribute("aria-pressed",String(b.dataset.food===foodType)));
@@ -541,27 +553,31 @@ function renderFood(){
     const on=dishes.some(d=>d.trim()===k);
     const b=el("button",null,(on?"✓ ":"")+k);b.type="button";b.setAttribute("aria-pressed",String(on));
     b.onclick=()=>{
-      if(on)dishes=dishes.filter(d=>d.trim()!==k);
-      else{const e=dishes.findIndex(d=>!d.trim());if(e>=0)dishes[e]=k;else dishes.push(k)}
+      if(on){const i=dishes.findIndex(d=>d.trim()===k);dishes.splice(i,1);qtys.splice(i,1)}
+      else{const e=dishes.findIndex(d=>!d.trim());if(e>=0)dishes[e]=k;else{dishes.push(k);qtys.push(0)}}
       renderFood();
     };
     kc.append(b);
   });
   dishes.forEach((d,i)=>{
-    const row=el("div","dish"),inp=el("input");inp.type="text";inp.maxLength=60;inp.value=d;inp.placeholder="Speise "+(i+1);
+    const row=el("div","dish"),inp=el("input");inp.type="text";inp.maxLength=80;inp.value=d;inp.placeholder="Speise "+(i+1);
     inp.setAttribute("aria-label","Speise "+(i+1));inp.oninput=()=>{dishes[i]=inp.value};
+    const q=el("input","qty");q.type="number";q.min="1";q.max="99";q.inputMode="numeric";q.placeholder="Anz.";
+    q.value=qtys[i]||"";q.setAttribute("aria-label","Anzahl "+(i+1));
+    q.oninput=()=>{qtys[i]=Math.max(0,Math.min(99,parseInt(q.value,10)||0));updTotal()};
     const x=el("button","x","✕");x.type="button";x.setAttribute("aria-label","Speise entfernen");
-    x.onclick=()=>{dishes.splice(i,1);renderFood()};
-    row.append(inp,x);root.append(row);
+    x.onclick=()=>{dishes.splice(i,1);qtys.splice(i,1);renderFood()};
+    row.append(inp,q,x);root.append(row);
   });
+  const tot=el("p","hint");tot.id="dishTotal";tot.style.margin="8px 0 0";root.append(tot);updTotal();
 }
 document.querySelectorAll("#foodSeg button").forEach(b=>b.onclick=()=>{
   foodType=b.dataset.food;
-  if(foodType==="menu"&&!dishes.length)dishes=[""];
+  if(foodType==="menu"&&!dishes.length){dishes=[""];qtys=[0]}
   renderFood();
   if(foodType==="menu"){const last=$("dishList").querySelector(".dish:last-child input");if(last&&!last.value)last.focus()}
 });
-$("addDish").onclick=()=>{dishes.push("");renderFood();const last=$("dishList").querySelector(".dish:last-child input");if(last)last.focus()};
+$("addDish").onclick=()=>{dishes.push("");qtys.push(0);renderFood();const last=$("dishList").querySelector(".dish:last-child input");if(last)last.focus()};
 let editingDay=null; /* gesetzt, wenn eine vorgeplante Reservierung bearbeitet/angelegt wird */
 function openRes(item,day){
   editing=item||null;editingDay=day||null;
@@ -572,7 +588,8 @@ function openRes(item,day){
   $("fTable").value=item?(item.table||""):"";
   foodType=(item&&item.food&&item.food.type)||"";
   dishes=foodType==="menu"?((item.food.dishes||[]).slice()):[];
-  if(foodType==="menu"&&!dishes.length)dishes=[""];
+  qtys=dishes.map(n=>qOf(item&&item.food,n));
+  if(foodType==="menu"&&!dishes.length){dishes=[""];qtys=[0]}
   renderFood();
   $("resDelete").classList.toggle("hidden",!item);
   $("resDlg").showModal();
@@ -583,7 +600,8 @@ $("pPlus").onclick=()=>{$("fPeople").value=Math.min(100,(+$("fPeople").value||0)
 $("resForm").onsubmit=e=>{
   const time=$("fTime").value,people=Number($("fPeople").value),table=$("fTable").value.trim();
   if(!/^\d\d:\d\d$/.test(time)||!Number.isInteger(people)||people<1||people>100){e.preventDefault();toast("Bitte Uhrzeit und 1–100 Personen eintragen");return}
-  const food=foodType?{type:foodType,dishes:foodType==="menu"?dishes.map(d=>d.trim()).filter(Boolean):[]}:null;
+  const food=foodType?{type:foodType,dishes:[],qty:{}}:null;
+  if(foodType==="menu")dishes.forEach((d,i)=>{const n=d.trim();if(!n)return;food.dishes.push(n);if(qtys[i]>0)food.qty[n]=qtys[i]});
   const note=foodText(food);
   if(editingDay){
     if(editing)Object.assign(editing,{time,people,table,food,note});
@@ -986,7 +1004,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&syncDirty
    GitHub Pages lässt Browser eine Seite bis zu 10 Minuten zwischenspeichern. Darum fragt die App beim Start
    (ohne Zwischenspeicher) nach, ob es eine neuere Version gibt, und lädt sich dann selbst neu.
    BUILD bei jeder Änderung an der App hochzählen. */
-const BUILD="2026-12-11a";
+const BUILD="2026-12-11b";
 async function checkUpdate(auto){
   try{
     const r=await fetch(location.pathname+"?chk="+Date.now(),{cache:"no-store"});
