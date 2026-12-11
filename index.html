@@ -279,6 +279,9 @@ dialog::backdrop{background:rgba(5,10,9,.7)}
         <button type="button" data-food="alacarte" aria-pressed="false">À la carte</button>
       </div>
       <div id="menuBox" class="hidden">
+        <div class="btns" style="margin-top:10px"><label class="btn" for="menuPhoto">📷 Essenszettel einlesen</label></div>
+        <input id="menuPhoto" type="file" accept="image/*" class="hidden">
+        <div id="menuPhotoStatus" class="status"></div>
         <p class="hint" style="margin:10px 0 4px">Aus der Karte antippen:</p>
         <div id="kartChips"></div>
         <p class="hint" style="margin:12px 0 0">Gewählt:</p>
@@ -578,6 +581,42 @@ document.querySelectorAll("#foodSeg button").forEach(b=>b.onclick=()=>{
   if(foodType==="menu"){const last=$("dishList").querySelector(".dish:last-child input");if(last&&!last.value)last.focus()}
 });
 $("addDish").onclick=()=>{dishes.push("");qtys.push(0);renderFood();const last=$("dishList").querySelector(".dish:last-child input");if(last)last.focus()};
+/* Essenszettel per Foto: Die KI liest Gericht + Anzahl (ohne Preise) und ordnet sie der Karte zu */
+function setMStatus(t,err){$("menuPhotoStatus").textContent=t;$("menuPhotoStatus").classList.toggle("error",!!err)}
+async function readMenuPhoto(file){
+  if(!file)return;
+  if(file.size>12*1024*1024){setMStatus("Das Foto ist größer als 12 MB. Mach einen Screenshot davon und versuch es damit.",true);return}
+  setMStatus("Die KI liest den Essenszettel …");
+  try{
+    const imageBase64=await fileToBase64(file);
+    const response=await fetch(AI_OCR_ENDPOINT,{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({mode:"menu",knownDishes:MENU_KARTE,mimeType:file.type||"image/jpeg",imageBase64})});
+    const data=await response.json().catch(()=>({}));
+    if(!response.ok)throw Error(data.error||("KI-Dienst meldet HTTP "+response.status));
+    if(!Array.isArray(data.items))throw Error("Der Cloudflare-Dienst kennt die Essenszettel-Funktion noch nicht. Er muss einmal mit der neuen Datei aktualisiert werden.");
+    /* gleiche Gerichte zusammenfassen: nie doppelt */
+    const agg=new Map();let ohneAnzahl=0,nichtInKarte=0;
+    data.items.forEach(it=>{
+      let name=it.dish||String(it.name||"").replace(/^\s*\d+\s*[-–.)]\s*/,"").replace(/\s*\(\s*\d+[.,]\d{2}\s*€?\s*\)\s*$/,"").trim();
+      if(!name)return;
+      const qty=Math.max(0,Math.min(99,Number(it.qty)||0));
+      if(!qty){ohneAnzahl++;return}
+      if(!it.dish)nichtInKarte++;
+      if(it.note)name+=" ("+String(it.note).trim()+")";
+      agg.set(name,(agg.get(name)||0)+qty);
+    });
+    if(!agg.size){setMStatus("Keine Gerichte mit Anzahl gefunden. Fotografier gerade und hell oder trag sie von Hand ein.",true);return}
+    agg.forEach((qty,name)=>{
+      let i=dishes.findIndex(d=>d.trim()===name);
+      if(i<0)i=dishes.findIndex(d=>!d.trim());
+      if(i<0){dishes.push(name);qtys.push(qty)}
+      else{dishes[i]=name;qtys[i]=qty}
+    });
+    renderFood();
+    setMStatus(plural(agg.size,"Gericht","Gerichte")+" erkannt"+(ohneAnzahl?", "+plural(ohneAnzahl,"Zeile","Zeilen")+" ohne Anzahl übersprungen":"")+(nichtInKarte?", "+nichtInKarte+" nicht in der Karte":"")+". Bitte prüfen.");
+  }catch(e){setMStatus("Erkennung fehlgeschlagen: "+e.message,true)}
+}
+$("menuPhoto").onchange=e=>{readMenuPhoto(e.target.files[0]);e.target.value=""};
 let editingDay=null; /* gesetzt, wenn eine vorgeplante Reservierung bearbeitet/angelegt wird */
 function openRes(item,day){
   editing=item||null;editingDay=day||null;
@@ -590,6 +629,7 @@ function openRes(item,day){
   dishes=foodType==="menu"?((item.food.dishes||[]).slice()):[];
   qtys=dishes.map(n=>qOf(item&&item.food,n));
   if(foodType==="menu"&&!dishes.length){dishes=[""];qtys=[0]}
+  setMStatus("");
   renderFood();
   $("resDelete").classList.toggle("hidden",!item);
   $("resDlg").showModal();
@@ -1004,7 +1044,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&syncDirty
    GitHub Pages lässt Browser eine Seite bis zu 10 Minuten zwischenspeichern. Darum fragt die App beim Start
    (ohne Zwischenspeicher) nach, ob es eine neuere Version gibt, und lädt sich dann selbst neu.
    BUILD bei jeder Änderung an der App hochzählen. */
-const BUILD="2026-12-11b";
+const BUILD="2026-12-11c";
 async function checkUpdate(auto){
   try{
     const r=await fetch(location.pathname+"?chk="+Date.now(),{cache:"no-store"});
