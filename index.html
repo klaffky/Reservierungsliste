@@ -489,16 +489,22 @@ document.querySelectorAll("dialog").forEach(dl=>{
 /* ---------- Reservierung anlegen / bearbeiten ---------- */
 let editing=null,foodType="",dishes=[];
 /* Speisekarte zum Antippen (Menü-Auswahl). Hier anpassen, wenn sich die Karte ändert. */
-const MENU_KARTE=[
+const MENU_KARTE=Array.from(new Set([ /* Set: jedes Gericht nur einmal */
   "Kartoffelsuppe mit Wurstscheiben, Baguette",
   "Entenkeule mit Apfelrotkohl o. Grünkohl, Kartoffelklößen",
-  "Rinderroulade mit Apfelrotkohl und Kartoffelklößen",
+  "Entenkeule mit Apfelrotkohl, Kartoffelklößen",
+  "Entenkeule mit Grünkohl, Kartoffelklößen",
   "Gänsekeule mit Apfelrotkohl o. Grünkohl, Kartoffelklößen",
+  "Gänsekeule mit Apfelrotkohl, Kartoffelklößen",
+  "Gänsekeule mit Grünkohl, Kartoffelklößen",
+  "Rinderroulade mit Apfelrotkohl und Kartoffelklößen",
   "Kohlroulade mit Petersilienkartoffeln",
   "Zanderfilet gebraten an Kaisergemüse, Petersilienkartoffeln",
+  "Salatteller mit Hähnchenbruststreifen Vinaigrette, Baguette",
   "Vegetarische Boulette an Kaisergemüse mit Kartoffelpüree",
+  "Mit Fetakäse überbackene Folienkartoffel an Salatbouquet und Salsa-Dip",
   "Apfelstrudel mit Vanillesauce, Vanilleis und Sahne"
-];
+]));
 /* Der Cloudflare-Dienst speichert pro Eintrag nur 300 Zeichen Notiz: lange Menüs werden für die Mitlese-Seite gekürzt */
 /* Kurzname eines Gerichts: Kohl, Gemüse, Soße bleiben stehen; Kartoffelbeilagen und Eis/Sahne entfallen */
 function dishKurz(d){
@@ -980,7 +986,7 @@ document.addEventListener("visibilitychange",()=>{if(!document.hidden&&syncDirty
    GitHub Pages lässt Browser eine Seite bis zu 10 Minuten zwischenspeichern. Darum fragt die App beim Start
    (ohne Zwischenspeicher) nach, ob es eine neuere Version gibt, und lädt sich dann selbst neu.
    BUILD bei jeder Änderung an der App hochzählen. */
-const BUILD="2026-12-10f";
+const BUILD="2026-12-11a";
 async function checkUpdate(auto){
   try{
     const r=await fetch(location.pathname+"?chk="+Date.now(),{cache:"no-store"});
